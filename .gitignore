@@ -1,0 +1,21 @@
+# Raw datasets
+data/raw/**
+!data/raw/**/
+!data/raw/**/.gitkeep
+
+# Processed datasets
+data/processed/**
+!data/processed/**/
+!data/processed/**/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
