@@ -1,0 +1,88 @@
+{
+  "dataset": {
+    "path": "C:/Users/ASUS/StudentShield/StudentShield-1/data/raw/emscad/fake_job_postings.csv",
+    "total_samples": 17880,
+    "legitimate_samples": 17014,
+    "fraudulent_samples": 866,
+    "fraud_rate": 0.04843400447427293,
+    "imbalance_ratio": 19.64665127020785
+  },
+  "split": {
+    "test_size": 0.2,
+    "random_seed": 42,
+    "stratified": true,
+    "train_samples": 14304,
+    "train_legitimate": 13611,
+    "train_fraudulent": 693,
+    "test_samples": 3576,
+    "test_legitimate": 3403,
+    "test_fraudulent": 173
+  },
+  "features": {
+    "text_fields": [
+      "title",
+      "company_profile",
+      "description",
+      "requirements"
+    ],
+    "vectorizer": "TfidfVectorizer(stop_words='english', sublinear_tf=True)",
+    "vocabulary_size": 85882
+  },
+  "model": {
+    "algorithm": "LogisticRegression",
+    "class_weight": "balanced",
+    "solver": "lbfgs",
+    "max_iter": 1000,
+    "random_state": 42
+  },
+  "evaluation_metrics": {
+    "fraud_class": {
+      "precision": 0.7806122448979592,
+      "recall": 0.884393063583815,
+      "f1_score": 0.8292682926829268
+    },
+    "pr_auc": 0.9247010072551612,
+    "roc_auc": 0.9871619567229867,
+    "accuracy": 0.9823825503355704,
+    "confusion_matrix": {
+      "true_negative": 3360,
+      "false_positive": 43,
+      "false_negative": 20,
+      "true_positive": 153,
+      "matrix": [
+        [
+          3360,
+          43
+        ],
+        [
+          20,
+          153
+        ]
+      ]
+    }
+  },
+  "majority_class_baseline": {
+    "strategy": "most_frequent (all 0s)",
+    "fraud_precision": 0.0,
+    "fraud_recall": 0.0,
+    "fraud_f1_score": 0.0,
+    "pr_auc": 0.04837807606263982,
+    "accuracy": 0.9516219239373602,
+    "confusion_matrix": {
+      "true_negative": 3403,
+      "false_positive": 0,
+      "false_negative": 173,
+      "true_positive": 0,
+      "matrix": [
+        [
+          3403,
+          0
+        ],
+        [
+          173,
+          0
+        ]
+      ]
+    }
+  }
+}

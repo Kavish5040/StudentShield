@@ -90,17 +90,27 @@ class CheckResult(BaseModel):
     Mirrors a row in the verification_results table.
 
     check_type       : identifies which check produced this result
+    category         : "deterministic" | "text_model" | "external_evidence" | "unavailable"
     status           : "pass" | "fail" | "warning" | "inconclusive" | "error" | "not_implemented"
     score_or_signal  : discrete signal code (never a fabricated probability)
     evidence         : human-readable explanation of the finding
+    limitations      : explicit boundaries/caveats of this check (why it cannot prove legitimacy)
     source           : where the evidence came from
     details          : structured supplementary data (rule matches, etc.)
     """
 
     check_type: str
+    category: str = Field(
+        default="deterministic",
+        description="Check category: 'deterministic', 'text_model', 'external_evidence', or 'unavailable'."
+    )
     status: str
     score_or_signal: str
     evidence: str
+    limitations: str = Field(
+        default="",
+        description="Explicit caveats and boundary conditions for this check."
+    )
     source: str
     details: dict[str, Any] = Field(default_factory=dict)
 
@@ -143,4 +153,9 @@ class VerifyResponse(BaseModel):
     checks: list[CheckResult] = Field(
         description="Ordered list of check results (run + not-implemented)."
     )
+    categorized_checks: dict[str, list[CheckResult]] = Field(
+        default_factory=dict,
+        description="Checks partitioned into deterministic, text_model, external_evidence, and unavailable."
+    )
     summary: VerifySummary
+

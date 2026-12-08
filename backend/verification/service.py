@@ -28,6 +28,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend.schemas import CheckResult, VerifyRequest, VerifyResponse, VerifySummary
+from backend.verification.emscad_classifier import evaluate_text_model_risk
 from backend.verification.fee_detection import detect_fee_signals
 from backend.verification.gstin import verify_gstin
 
@@ -42,12 +43,14 @@ def _not_implemented_check(
 ) -> CheckResult:
     return CheckResult(
         check_type=check_type,
+        category="unavailable",
         status="not_implemented",
         score_or_signal="not_implemented",
         evidence=(
             f"The '{check_type}' check is not implemented in this version "
             f"(~30% review build). {reason}"
         ),
+        limitations="Feature scheduled for future Phase 1 milestone. Skipped in current build.",
         source="not_implemented",
         details={"roadmap_phase": "Phase 1 — pending implementation"},
     )
@@ -62,29 +65,73 @@ def run_verification(request: VerifyRequest) -> VerifyResponse:
     Execute all available verification checks against the submitted offer data.
 
     Returns a VerifyResponse with:
-      - results for every check that ran (status ≠ not_implemented)
-      - explicit stubs for every Phase 1 check that is not yet implemented
+      - results categorized into deterministic, text_model, external_evidence, and unavailable
+      - explicit limitations for each check
       - a summary (signals_detected, checks_run, checks_not_implemented)
 
-    Does NOT return a final scam verdict.
+    Does NOT return a final scam verdict or claim company legitimacy from format checks.
     """
 
     checks: list[CheckResult] = []
 
     # ------------------------------------------------------------------
-    # 1. FEE / PAYMENT SIGNAL — analyses input_text
+    # 1. DETERMINISTIC CHECKS: Rule-based regex and offline math
     # ------------------------------------------------------------------
-    fee_result = detect_fee_signals(request.input_text)
-    checks.append(CheckResult(**fee_result.to_dict()))
+    # 1A. Fee / Payment demand signal
+    fee_dict = detect_fee_signals(request.input_text).to_dict()
+    fee_dict["category"] = "deterministic"
+    fee_dict["limitations"] = (
+        "Deterministic regex pattern scanning for known recruitment fee phrases "
+        "(e.g., registration fee, security deposit, UPI payment requests). "
+        "Disguised or off-platform payment solicitations may not be detected."
+    )
+    checks.append(CheckResult(**fee_dict))
+
+    # 1B. GSTIN offline format & checksum validation
+    gstin_dict = verify_gstin(request.gstin).to_dict()
+    gstin_dict["category"] = "deterministic"
+    gstin_dict["limitations"] = (
+        "Offline mathematical checksum (Luhn mod-36) and format structure check only. "
+        "A valid GSTIN does NOT prove company authorization, business legitimacy, or active tax status. "
+        "Scammers frequently copy legitimate public GSTINs onto fraudulent offer letters."
+    )
+    checks.append(CheckResult(**gstin_dict))
 
     # ------------------------------------------------------------------
-    # 2. GSTIN VALIDATION — offline only
+    # 2. TEXT-MODEL RISK: EMSCAD baseline text-similarity classifier
     # ------------------------------------------------------------------
-    gstin_result = verify_gstin(request.gstin)
-    checks.append(CheckResult(**gstin_result.to_dict()))
+    text_model_result = evaluate_text_model_risk(
+        input_text=request.input_text,
+        company_name=request.company_name,
+    )
+    checks.append(text_model_result)
 
     # ------------------------------------------------------------------
-    # NOT IMPLEMENTED — listed explicitly so callers know what's missing
+    # 3. EXTERNALLY VERIFIED EVIDENCE: Transparent status (no fabrication)
+    # ------------------------------------------------------------------
+    checks.append(CheckResult(
+        check_type="external_registry_verification",
+        category="external_evidence",
+        status="inconclusive",
+        score_or_signal="unverified_offline_build",
+        evidence=(
+            "No live government registry lookups (MCA Company Master Data) or live domain WHOIS queries "
+            "were executed in this offline review build. The claimed company identity is unverified."
+        ),
+        limitations=(
+            "Live registrar and MCA verification are scheduled for subsequent Phase 1 milestones. "
+            "StudentShield does not fabricate company registration records or external facts."
+        ),
+        source="mca_and_whois_stubs",
+        details={
+            "mca_status": "unverified",
+            "whois_status": "unverified",
+            "live_lookups_performed": False,
+        },
+    ))
+
+    # ------------------------------------------------------------------
+    # 4. UNAVAILABLE CHECKS: Future Phase 1 Roadmap checks
     # ------------------------------------------------------------------
     checks.append(_not_implemented_check(
         "mca",
@@ -123,6 +170,16 @@ def run_verification(request: VerifyRequest) -> VerifyResponse:
     ))
 
     # ------------------------------------------------------------------
+    # Build categorized checks dictionary
+    # ------------------------------------------------------------------
+    categorized_checks = {
+        "deterministic_checks": [c for c in checks if c.category == "deterministic"],
+        "text_model_risk": [c for c in checks if c.category == "text_model"],
+        "externally_verified_evidence": [c for c in checks if c.category == "external_evidence"],
+        "unavailable_checks": [c for c in checks if c.category == "unavailable"],
+    }
+
+    # ------------------------------------------------------------------
     # Build summary
     # ------------------------------------------------------------------
     implemented = [c for c in checks if c.status != "not_implemented"]
@@ -134,11 +191,11 @@ def run_verification(request: VerifyRequest) -> VerifyResponse:
         checks_run=len(implemented),
         checks_not_implemented=len(not_implemented),
         note=(
-            "This is an initial ~30% review build of StudentShield. "
-            "Only fee/payment signal detection and GSTIN offline validation "
-            "are implemented. Nine additional Phase 1 checks are pending. "
-            "No final scam verdict is provided — StudentShield flags risk signals; "
-            "the student makes the final decision."
+            "This decision-support report surfaces risk signals from deterministic rules, "
+            "offline mathematical checksums, and experimental text-similarity models. "
+            "No external government registry queries were run. "
+            "A valid GSTIN or format check does NOT prove an offer is authentic. "
+            "No final verdict is provided — the student makes the final decision."
         ),
     )
 
@@ -165,5 +222,7 @@ def run_verification(request: VerifyRequest) -> VerifyResponse:
     return VerifyResponse(
         request=request_echo,
         checks=checks,
+        categorized_checks=categorized_checks,
         summary=summary,
     )
+

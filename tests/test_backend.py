@@ -122,10 +122,12 @@ class TestVerifyEndpoint:
         check_types = {c["check_type"] for c in body["checks"]}
         expected = {
             "fee_payment_signal", "gstin",
+            "emscad_text_classifier", "external_registry_verification",
             "mca", "email_domain", "domain_age",
             "scam_language", "phone", "upi", "graph_cluster",
         }
         assert expected == check_types
+
 
     def test_summary_counts_consistent(self):
         body = client.post("/api/verify", json={}).json()
@@ -405,3 +407,119 @@ class TestGSTINCheckType:
         for gstin_val in [None, "", "NOTGSTIN", "27AAPFU0939F1ZV"]:
             result = verify_gstin(gstin_val)
             assert result.check_type == "gstin"
+
+
+# ===========================================================================
+# GROUP E — Evidence-Based Report & Categorization Tests
+# ===========================================================================
+
+class TestEvidenceBasedReport:
+    """Tests for the transparent, categorized verification report contract."""
+
+    def test_response_contains_four_categories(self):
+        payload = {
+            "input_text": "Selected for remote role. Pay ₹500 verification fee.",
+            "company_name": "Apex India",
+            "gstin": "27AAPFU0939F1ZV",
+        }
+        response = client.post("/api/verify", json=payload)
+        assert response.status_code == 200
+        body = response.json()
+        assert "categorized_checks" in body
+
+        cats = body["categorized_checks"]
+        assert "deterministic_checks" in cats
+        assert "text_model_risk" in cats
+        assert "externally_verified_evidence" in cats
+        assert "unavailable_checks" in cats
+
+        # Deterministic checks contains fee detection and GSTIN
+        det_types = {c["check_type"] for c in cats["deterministic_checks"]}
+        assert "fee_payment_signal" in det_types
+        assert "gstin" in det_types
+
+        # Text model contains emscad_text_classifier
+        tm_types = {c["check_type"] for c in cats["text_model_risk"]}
+        assert "emscad_text_classifier" in tm_types
+
+        # External evidence contains external_registry_verification
+        ext_types = {c["check_type"] for c in cats["externally_verified_evidence"]}
+        assert "external_registry_verification" in ext_types
+
+    def test_all_executed_checks_contain_explicit_limitations(self):
+        payload = {
+            "input_text": (
+                "Congratulations! We are pleased to offer you the position of Junior Analyst. "
+                "No payment or fee is required. Please sign the attached contract."
+            ),
+            "gstin": "27AAPFU0939F1ZV",
+        }
+        body = client.post("/api/verify", json=payload).json()
+        executed = [c for c in body["checks"] if c["status"] != "not_implemented"]
+
+        for check in executed:
+            assert "limitations" in check
+            assert len(check["limitations"].strip()) > 20, (
+                f"Check '{check['check_type']}' is missing an explicit limitations disclosure."
+            )
+
+    def test_valid_gstin_does_not_claim_company_legitimacy(self):
+        """A valid GSTIN checksum confirms format math, but never claims authentic offer."""
+        payload = {"gstin": "27AAPFU0939F1ZV"}
+        body = client.post("/api/verify", json=payload).json()
+        gstin_check = next(c for c in body["checks"] if c["check_type"] == "gstin")
+
+        assert gstin_check["status"] == "pass"
+        # Check limitations explicitly warns that valid GSTIN is not proof of authenticity
+        assert "does NOT prove" in gstin_check["limitations"]
+        assert "authorization" in gstin_check["limitations"].lower()
+
+    def test_external_verification_transparent_no_fabrication(self):
+        """StudentShield must report inconclusive rather than fabricating live registry checks."""
+        body = client.post("/api/verify", json={"company_name": "TCS Ltd"}).json()
+        ext_check = next(
+            c for c in body["checks"] if c["check_type"] == "external_registry_verification"
+        )
+        assert ext_check["status"] == "inconclusive"
+        assert ext_check["category"] == "external_evidence"
+        assert ext_check["details"]["live_lookups_performed"] is False
+        assert "No live government registry lookups" in ext_check["evidence"]
+
+    def test_emscad_text_classifier_flags_scam_pattern(self):
+        """Obvious urgent wire transfer scam text should trigger a warning with probability score."""
+        payload = {
+            "input_text": (
+                "URGENT HIRING: Earn $4,000 weekly working from home! No experience required. "
+                "Immediate hire upon direct deposit. You will receive cashier checks, process wire transfers, "
+                "and forward funds via Western Union."
+            )
+        }
+        body = client.post("/api/verify", json=payload).json()
+        tm_check = next(
+            c for c in body["checks"] if c["check_type"] == "emscad_text_classifier"
+        )
+        assert tm_check["category"] == "text_model"
+        assert tm_check["status"] == "warning"
+        assert tm_check["score_or_signal"] == "fraud_pattern_detected"
+        assert "fraud_probability" in tm_check["details"]
+        assert tm_check["details"]["fraud_probability"] > 0.50
+        assert "emscad" in tm_check["limitations"].lower()
+        assert "not establish validity for modern indian recruitment scams" in tm_check["limitations"].lower()
+
+    def test_emscad_text_classifier_handles_benign_text(self):
+        """Benign software engineering offer text should pass the text model."""
+        payload = {
+            "input_text": (
+                "Acme Software Engineering Internship. We are seeking a student developer "
+                "to assist with automated testing, documentation, and Python scripts. "
+                "Requirements: familiarity with Git, basic Python programming, and team collaboration."
+            )
+        }
+        body = client.post("/api/verify", json=payload).json()
+        tm_check = next(
+            c for c in body["checks"] if c["check_type"] == "emscad_text_classifier"
+        )
+        assert tm_check["category"] == "text_model"
+        assert tm_check["status"] == "pass"
+        assert tm_check["score_or_signal"] == "benign_pattern"
+

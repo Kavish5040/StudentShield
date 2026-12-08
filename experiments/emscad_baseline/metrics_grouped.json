@@ -1,0 +1,178 @@
+{
+  "metadata": {
+    "dataset": "C:/Users/ASUS/StudentShield/StudentShield-1/data/raw/emscad/fake_job_postings.csv",
+    "total_samples": 17880,
+    "total_legitimate": 17014,
+    "total_fraudulent": 866,
+    "random_seed": 42
+  },
+  "experiments": {
+    "random_split_baseline": {
+      "description": "Original stratified random 80/20 split (preserves duplicate template leakage).",
+      "split_sizes": {
+        "train_samples": 14304,
+        "train_legit": 13611,
+        "train_fraud": 693,
+        "test_samples": 3576,
+        "test_legit": 3403,
+        "test_fraud": 173
+      },
+      "duplicate_leakage": {
+        "overlapping_unique_texts": 280,
+        "test_rows_with_train_duplicate": 461,
+        "test_rows_duplicate_rate": 0.12891498881431768,
+        "test_fraud_with_train_duplicate": 40,
+        "test_fraud_duplicate_rate": 0.23121387283236994
+      },
+      "metrics": {
+        "fraud_precision": 0.7806122448979592,
+        "fraud_recall": 0.884393063583815,
+        "fraud_f1": 0.8292682926829268,
+        "pr_auc": 0.9247010072551612,
+        "roc_auc": 0.9871619567229867,
+        "accuracy": 0.9823825503355704,
+        "confusion_matrix": {
+          "true_negative": 3360,
+          "false_positive": 43,
+          "false_negative": 20,
+          "true_positive": 153,
+          "matrix": [
+            [
+              3360,
+              43
+            ],
+            [
+              20,
+              153
+            ]
+          ]
+        }
+      }
+    },
+    "text_grouped_deduplicated": {
+      "description": "Grouped by identical concatenated text so zero duplicate postings cross boundaries.",
+      "grouping_field": "concatenated_text",
+      "split_sizes": {
+        "train_samples": 14304,
+        "train_legit": 13611,
+        "train_fraud": 693,
+        "test_samples": 3576,
+        "test_legit": 3403,
+        "test_fraud": 173
+      },
+      "duplicate_leakage": {
+        "overlapping_unique_texts": 0,
+        "test_rows_with_train_duplicate": 0,
+        "test_rows_duplicate_rate": 0.0,
+        "test_fraud_with_train_duplicate": 0,
+        "test_fraud_duplicate_rate": 0.0
+      },
+      "metrics": {
+        "fraud_precision": 0.7142857142857143,
+        "fraud_recall": 0.8670520231213873,
+        "fraud_f1": 0.783289817232376,
+        "pr_auc": 0.8820884663302081,
+        "roc_auc": 0.9794095315422129,
+        "accuracy": 0.9767897091722595,
+        "confusion_matrix": {
+          "true_negative": 3343,
+          "false_positive": 60,
+          "false_negative": 23,
+          "true_positive": 150,
+          "matrix": [
+            [
+              3343,
+              60
+            ],
+            [
+              23,
+              150
+            ]
+          ]
+        }
+      }
+    },
+    "company_profile_grouped_all": {
+      "description": "Grouped on company_profile for named companies; missing profiles treated as unique singletons.",
+      "split_sizes": {
+        "train_samples": 14304,
+        "train_legit": 13611,
+        "train_fraud": 693,
+        "test_samples": 3576,
+        "test_legit": 3403,
+        "test_fraud": 173
+      },
+      "group_leakage": {
+        "named_company_profiles_overlap": 0
+      },
+      "metrics": {
+        "fraud_precision": 0.574468085106383,
+        "fraud_recall": 0.7803468208092486,
+        "fraud_f1": 0.6617647058823529,
+        "pr_auc": 0.797358933925552,
+        "roc_auc": 0.9642325116057067,
+        "accuracy": 0.9614093959731543,
+        "confusion_matrix": {
+          "true_negative": 3303,
+          "false_positive": 100,
+          "false_negative": 38,
+          "true_positive": 135,
+          "matrix": [
+            [
+              3303,
+              100
+            ],
+            [
+              38,
+              135
+            ]
+          ]
+        }
+      }
+    },
+    "company_profile_grouped_non_empty_subset": {
+      "description": "Evaluated strictly on the subset of postings with non-empty company_profile (unseen company profiles only).",
+      "total_named_subset_samples": 14572,
+      "split_sizes": {
+        "train_samples": 11657,
+        "train_legit": 11434,
+        "train_fraud": 223,
+        "test_samples": 2915,
+        "test_legit": 2859,
+        "test_fraud": 56
+      },
+      "group_leakage": {
+        "named_company_profiles_overlap": 0
+      },
+      "omission_limitations": {
+        "omitted_postings_missing_profile": 3308,
+        "omitted_fraud_postings_missing_profile": 587,
+        "omitted_fraud_proportion": 0.6778290993071594
+      },
+      "metrics": {
+        "fraud_precision": 1.0,
+        "fraud_recall": 0.16071428571428573,
+        "fraud_f1": 0.27692307692307694,
+        "pr_auc": 0.2894585942695924,
+        "roc_auc": 0.8964985259581273,
+        "accuracy": 0.9838765008576329,
+        "confusion_matrix": {
+          "true_negative": 2859,
+          "false_positive": 0,
+          "false_negative": 47,
+          "true_positive": 9,
+          "matrix": [
+            [
+              2859,
+              0
+            ],
+            [
+              47,
+              9
+            ]
+          ]
+        }
+      }
+    }
+  }
+}
